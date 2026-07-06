@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { JsonLd } from "@/components/json-ld";
 import {
   PHONE_DISPLAY,
@@ -37,8 +36,6 @@ export async function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const page = bySlug(slug);
-  if (!page) return { title: "Page Not Found" };
-
   return {
     title: buildMetaTitle(page),
     description: buildMetaDescription(page),
@@ -176,8 +173,6 @@ function PageLinks({ page }: { page: NonNullable<ReturnType<typeof bySlug>> }) {
 export default async function DynamicSeoPage({ params }: Props) {
   const { slug } = await params;
   const page = bySlug(slug);
-  if (!page) notFound();
-
   const faqs = faqsFor(page);
   const serviceSchema = cityServiceSchema(page);
   const schema = serviceSchema ? [pageBreadcrumb(page), faqSchema(page), ...serviceSchema] : [pageBreadcrumb(page), faqSchema(page)];

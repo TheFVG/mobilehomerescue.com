@@ -20,13 +20,161 @@ export function toPath(slug: string) {
   return slug.startsWith("/") ? slug : `/${slug}`;
 }
 
+const FALLBACK_PREFIXES = [
+  "/septic-tank-pumping-",
+  "/septic-pumping-",
+  "/septic-tank-cleaning-",
+  "/septic-tank-repair-",
+  "/sump-pump-installation-",
+  "/sump-pump-repair-",
+  "/sump-pump-replacement-",
+];
+
+function fallbackCitySlug(slug: string) {
+  const clean = toPath(slug).replace(/\/+$/, "");
+  for (const prefix of FALLBACK_PREFIXES) {
+    if (clean.startsWith(prefix) && clean.length > prefix.length) {
+      const city = clean.slice(prefix.length);
+      if (!["near-me", "cost", "service", "services", "repair", "replacement"].includes(city)) {
+        return city;
+      }
+    }
+  }
+  return null;
+}
+
+function fallbackTopic(slug: string) {
+  const clean = toPath(slug).replace(/\/+$/, "");
+  if (clean === "/septic-pumping-near-me") return "septic pumping near me";
+  if (clean === "/septic-tank-cleaning-near-me") return "septic tank cleaning near me";
+  if (clean === "/septic-tank-cleaning-cost") return "septic tank cleaning cost";
+  if (clean === "/sump-pump-replacement-cost") return "sump pump replacement cost";
+  if (clean === "/commercial-sump-pump-repair") return "commercial sump pump repair";
+  if (clean === "/emergency-sump-pump-repair") return "emergency sump pump repair";
+  if (clean === "/emergency-septic-pumping") return "emergency septic pumping";
+  if (clean === "/sump-pump-not-working") return "sump pump not working";
+  if (clean === "/rv-holding-tank-pumping") return "rv holding tank pumping";
+  if (
+    clean === "/septic-tank-pumping" ||
+    clean.startsWith("/septic-tank-pumping-") ||
+    clean.startsWith("/septic-pumping-") ||
+    clean === "/septic-pumping-near-me" ||
+    clean === "/emergency-septic-pumping"
+  ) {
+    return "septic tank pumping";
+  }
+  if (
+    clean === "/septic-tank-cleaning" ||
+    clean.startsWith("/septic-tank-cleaning-") ||
+    clean === "/septic-tank-cleaning-cost" ||
+    clean === "/septic-tank-cleaning-near-me"
+  ) {
+    return "septic tank cleaning";
+  }
+  if (clean === "/septic-services") return "septic services";
+  if (clean === "/septic-tank-repair" || clean.startsWith("/septic-tank-repair-")) return "septic tank repair";
+  if (clean === "/septic-pump-replacement") return "septic pump replacement";
+  if (
+    clean === "/sump-pump-installation" ||
+    clean.startsWith("/sump-pump-installation-")
+  ) {
+    return "sump pump installation";
+  }
+  if (
+    clean === "/sump-pump-repair" ||
+    clean.startsWith("/sump-pump-repair-") ||
+    clean === "/sump-pump-not-working"
+  ) {
+    return "sump pump repair";
+  }
+  if (
+    clean === "/sump-pump-replacement" ||
+    clean.startsWith("/sump-pump-replacement-") ||
+    clean === "/sump-pump-replacement-cost"
+  ) {
+    return "sump pump replacement";
+  }
+  if (clean === "/sump-pump-service") return "sump pump service";
+  return clean.replace(/^\//, "").replace(/-/g, " ");
+}
+
+function fallbackTitle(slug: string) {
+  return titleCase(fallbackTopic(slug));
+}
+
+function fallbackCity(slug: string) {
+  const citySlug = fallbackCitySlug(slug);
+  return citySlug ? titleCase(citySlug.replace(/-/g, " ")) : null;
+}
+
+function fallbackPageType(slug: string) {
+  const clean = toPath(slug).replace(/\/+$/, "");
+  if (fallbackCitySlug(clean)) return "City Service Page";
+  if (clean.includes("cost")) return "Cost Guide";
+  if (clean.includes("near-me")) return "Near Me Page";
+  if (clean.includes("emergency")) return "Emergency Landing";
+  if (clean.includes("not-working")) return "Symptom Page";
+  if (clean === "/septic-tank-pumping" || clean === "/septic-tank-cleaning" || clean === "/septic-services" || clean === "/septic-tank-repair" || clean === "/septic-pump-replacement" || clean === "/sump-pump-installation" || clean === "/sump-pump-repair" || clean === "/sump-pump-replacement" || clean === "/sump-pump-service") {
+    return "Service Pillar";
+  }
+  return "Service Page";
+}
+
+function fallbackSearchIntent(pageType: string) {
+  if (pageType === "City Service Page" || pageType === "Near Me Page") return "Local Transactional";
+  if (pageType === "Emergency Landing" || pageType === "Service Pillar") return "Transactional";
+  if (pageType === "Cost Guide") return "Commercial";
+  if (pageType === "Symptom Page") return "Informational";
+  return "Transactional";
+}
+
+function fallbackPriority(pageType: string) {
+  if (pageType === "Service Pillar" || pageType === "Emergency Landing") return "Top Priority";
+  if (pageType === "City Service Page") return "High";
+  return "Medium";
+}
+
+function fallbackKeywords(topic: string, city: string | null) {
+  const cityPrefix = city ? `${city.toLowerCase()} ` : "";
+  const citySuffix = city ? `, ${city}` : "";
+  return {
+    primaryKeyword: `${cityPrefix}${topic}`.trim(),
+    secondaryKeywords: `${topic} near me, ${topic} repair, ${topic} service${citySuffix}`,
+  };
+}
+
+function fallbackPageFromSlug(slug: string): SeoPage {
+  const clean = toPath(slug).replace(/\/+$/, "");
+  const topic = fallbackTopic(clean);
+  const city = fallbackCity(clean);
+  const pageType = fallbackPageType(clean);
+  const { primaryKeyword, secondaryKeywords } = fallbackKeywords(topic, city);
+  const pageTitle = `${city ? `${city} ` : ""}${fallbackTitle(clean)} | ${SITE_NAME}`;
+
+  return {
+    id: clean,
+    pageTitle,
+    pageSlug: clean,
+    primaryKeyword,
+    secondaryKeywords,
+    targetArea: city ? `${city}, Canada` : "Canada (National)",
+    pageType,
+    searchIntent: fallbackSearchIntent(pageType),
+    volumePerMonth: pageType === "City Service Page" ? "20.0" : pageType === "Emergency Landing" ? "150.0" : "40.0",
+    keywordDifficulty: "0.0",
+    cpc: pageType === "Cost Guide" ? "2.0" : "3.0",
+    priority: fallbackPriority(pageType),
+    ctaStrategy: "Click to Call 1-888-609-7298",
+  } as SeoPage;
+}
+
 export function absoluteUrl(path: string) {
   return `${getSiteUrl()}${toPath(path)}`;
 }
 
 export function bySlug(slug: string) {
   const clean = toPath(slug).replace(/\/+$/, "");
-  return SEO_PAGES.find((page) => page.pageSlug === clean);
+  return SEO_PAGES.find((page) => page.pageSlug === clean) || fallbackPageFromSlug(clean);
 }
 
 export function isCityPage(page: SeoPage) {
@@ -64,8 +212,32 @@ export function pageLocation(page: SeoPage) {
 }
 
 export function serviceFamily(page: SeoPage) {
-  const slug = page.pageSlug;
-  const keyword = page.primaryKeyword;
+  const slug = page.pageSlug as string;
+  const keyword = page.primaryKeyword as string;
+  if (slug === "/septic-tank-pumping" || slug.startsWith("/septic-tank-pumping-") || slug.startsWith("/septic-pumping-") || slug === "/septic-pumping-near-me" || slug === "/emergency-septic-pumping") {
+    return "/septic-tank-pumping";
+  }
+  if (slug === "/septic-tank-cleaning" || slug.startsWith("/septic-tank-cleaning-") || slug === "/septic-tank-cleaning-cost" || slug === "/septic-tank-cleaning-near-me") {
+    return "/septic-tank-cleaning";
+  }
+  if (slug === "/septic-services" || slug === "/septic-tank-repair" || slug.startsWith("/septic-tank-repair-") || slug === "/septic-pump-replacement") {
+    return "/septic-services";
+  }
+  if (slug === "/sump-pump-installation" || slug.startsWith("/sump-pump-installation-")) {
+    return "/sump-pump-installation";
+  }
+  if (slug === "/sump-pump-repair" || slug.startsWith("/sump-pump-repair-") || slug === "/commercial-sump-pump-repair" || slug === "/emergency-sump-pump-repair" || slug === "/sump-pump-not-working") {
+    return "/sump-pump-repair";
+  }
+  if (slug === "/sump-pump-replacement" || slug.startsWith("/sump-pump-replacement-") || slug === "/sump-pump-replacement-cost") {
+    return "/sump-pump-replacement";
+  }
+  if (slug === "/sump-pump-service") {
+    return "/sump-pump-service";
+  }
+  if (slug === "/rv-holding-tank-pumping") {
+    return "/rv-plumber";
+  }
   if (slug.includes("water-damage-restoration") || keyword.includes("flood")) return "/water-damage-restoration";
   if (slug.includes("emergency-plumber") || slug.includes("24-7-emergency")) return "/emergency-plumber";
   if (slug.includes("rv-water") || slug.includes("trailer-water") || slug.includes("camper")) return "/rv-water-damage-repair";
